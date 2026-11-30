@@ -34,6 +34,11 @@ select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--li
 .day{border-top:1px solid var(--line);padding:9px 0;width:100%;border-width:1px 0 0;border-radius:0;text-align:right;background:none}
 ol{padding-inline-start:20px;margin:8px 0}summary{cursor:pointer;font-weight:700}
 fieldset{border:1px solid var(--line);border-radius:10px;margin:8px 0}a{color:var(--acc)}
+#badge{display:flex;align-items:center;gap:12px;border:3px solid var(--line);border-radius:12px;padding:10px 14px;margin-block:8px;transition:border-color .3s}
+#badge>div{flex:1;min-width:0}#clock{display:block;font-size:30px;font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums}#cdate{display:block;margin-bottom:6px}#badge b{display:inline;vertical-align:middle}#badge span.t{display:block}#badge span.t{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px}
+#badge.on{border-color:var(--ok);box-shadow:0 0 7px #2e9e6499;animation:glow 2s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 0 9px 1px #2e9e64b3}50%{box-shadow:0 0 0 0 #2e9e6400}}#badge.on b{color:var(--ok)}
+@media (prefers-reduced-motion:reduce){#badge,#badge.on{transition:none;animation:none}}
 .chips label{display:inline-block;margin-inline-end:10px;white-space:nowrap}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
@@ -42,7 +47,7 @@ fieldset{border:1px solid var(--line);border-radius:10px;margin:8px 0}a{color:va
 <main lang="ar" dir="rtl">
 <div><h1>دفتر الحضور</h1><div class="mute" id="sync" role="status">جاري التحميل…</div></div>
 <section>
- <h2 id="todayLabel"></h2><p id="todayInfo" aria-live="polite"></p><div id="todayMap"></div>
+ <h2 id="todayLabel" hidden></h2><div id="badge"><div><span id="clock"></span><span id="cdate"></span><div><b id="bstate" role="status">جاري التحميل…</b></div><span class="t" id="btime"></span></div></div><p id="todayInfo" aria-live="polite"></p><div id="todayMap"></div>
  <div class="two"><button class="primary big" id="bin">سجل حضور</button><button class="primary big" id="bout">سجل انصراف</button><button id="qin">+ مأمورية في الحضور</button><button id="qout">+ مأمورية في الانصراف</button></div>
  <div id="qbox" hidden><h2 id="qtitle" style="margin-top:12px"></h2><div class="two"><label>من<input type="time" id="qfrom"></label><label>لـ<input type="time" id="qto"></label><label style="grid-column:1/-1">المكان<input type="text" id="qplace" maxlength="80"></label><button class="primary" id="qsave">حفظ المأمورية</button><button id="qcancel">إلغاء</button></div></div>
  <div id="qmsg" role="status"></div>
@@ -61,7 +66,7 @@ fieldset{border:1px solid var(--line);border-radius:10px;margin:8px 0}a{color:va
  <div id="emsg" role="status"></div>
 </section>
 <section>
- <div class="row"><h2>ملخص الشهر (من 22 لـ 21)</h2><input type="month" id="month" style="width:auto"></div>
+ <div class="row"><h2>ملخص الشهر (من 23 لـ 22)</h2><input type="month" id="month" style="width:auto"></div>
  <p class="mute" id="range"></p><div class="two" id="stats"></div><div id="log"></div>
  <button id="csv" hidden>تصدير الشهر (CSV)</button><div id="cmsg"></div>
 </section>
@@ -145,8 +150,8 @@ function parseLoc(text){
  return u?u[0]:t.slice(0,200);
 }
 const QUOTA={normal:120,urgent:240};
-function cycleOf(d){let [y,m,day]=d.split('-').map(Number);if(day>=22){m++;if(m>12){m=1;y++}}return y+'-'+String(m).padStart(2,'0')}
-function cycleRange(k){let [y,m]=k.split('-').map(Number);m--;if(!m){m=12;y--}return [y+'-'+String(m).padStart(2,'0')+'-22',k+'-21']}
+function cycleOf(d){let [y,m,day]=d.split('-').map(Number);if(day>=23){m++;if(m>12){m=1;y++}}return y+'-'+String(m).padStart(2,'0')}
+function cycleRange(k){let [y,m]=k.split('-').map(Number);m--;if(!m){m=12;y--}return [y+'-'+String(m).padStart(2,'0')+'-23',k+'-22']}
 function cycleList(months,k){const [a,b]=cycleRange(k);return [a.slice(0,7),k].flatMap(m=>Object.entries(months[m]||{})).filter(([d])=>d>=a&&d<=b).sort()}
 function permUse(months,k,skip){const u={normal:0,urgent:0};for(const [d,r] of cycleList(months,k))if(d!==skip&&r.perm)u[r.perm.kind]+=r.perm.min;return u}
 // end core
@@ -154,6 +159,7 @@ const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const now=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const t12=v=>{const [x,m,sec]=v.split(':');return '\u2066'+((+x%12)||12)+':'+m+(sec?':'+sec:'')+' '+(+x<12?'AM':'PM')+'\u2069'};
 const dur=m=>Math.floor(m/60)+' س '+pad(m%60)+' د';
 const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 let data={settings:{start:'09:00',end:'17:30',weekend:[5,6],set:false},months:{}};
@@ -169,8 +175,8 @@ function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text
 function describe(d,r){
  const c=calc(r,d,data.settings),p=[];
  if(r.off)p.push('إجازة / إذن');if(r.perm)p.push((r.perm.kind==='urgent'?'إذن طارئ ':'إذن ')+dur(r.perm.min)+(r.perm.side==='in'?' في الحضور':' في الانصراف'));
- if(r.in)p.push('حضور '+r.in);if(r.out)p.push('انصراف '+r.out);
- for(const m of r.missions||[])p.push('مأمورية'+(m.place?' «'+m.place+'»':'')+' من '+m.from+' لـ '+m.to);
+ if(r.in)p.push('حضور '+t12(r.in));if(r.out)p.push('انصراف '+t12(r.out));
+ for(const m of r.missions||[])p.push('مأمورية'+(m.place?' «'+m.place+'»':'')+' من '+t12(m.from)+' لـ '+t12(m.to));
  if(c.worked)p.push('شغل '+dur(c.worked));if(c.late)p.push('تأخير '+dur(c.late));
  if(c.early)p.push('انصراف بدري '+dur(c.early));if(c.ded)p.push('خصم '+dur(c.ded)); if(c.sahar)p.push('سهر '+dur(c.sahar));
  return p.join(' · ');
@@ -182,7 +188,12 @@ function edit(d){const r=rec(d);$('edate').value=d;$('ein').value=r.in||'';$('eo
 function render(){
  const t=today(),r=rec(t),s=data.settings;
  $('todayLabel').textContent=DAYS[new Date().getDay()]+' '+t;
- $('todayInfo').textContent=describe(t,r)||'لسه مفيش تسجيل النهارده';$('todayMap').replaceChildren(mapLinks(r));
+ const tc=calc(r,t,s);
+ $('todayInfo').textContent='تأخير النهارده: '+(tc.late?dur(tc.late):'لا يوجد')+' · الخصم: '+(tc.ded?dur(tc.ded):'لا يوجد');$('todayInfo').className=tc.ded?'late':'';$('todayMap').replaceChildren(mapLinks(r));
+ const on=!!r.in&&!r.out,at=v=>'الساعة '+t12(v);
+ if(ready){$('badge').className=on?'on':'';
+ const st=on?'مسجل حضور':r.out?(r.in?'تم تسجيل الانصراف':'انصراف من غير حضور'):'لسه مسجلتش حضور',tm=on?at(r.in):r.out?at(r.out):'';
+ if($('bstate').textContent!==st)$('bstate').textContent=st;if($('btime').textContent!==tm)$('btime').textContent=tm}
  $('bin').disabled=!ready||!!r.in;$('bout').disabled=!ready||!!r.out;
  for(const i of ['save','del','ssave','file','qin','qout','qsave'])$(i).disabled=!ready;
  $('sched').textContent=(s.set?'مواعيدك: ':'مواعيد مبدئية، عدلها من «مواعيد الشغل»: ')+'من '+s.start+' لـ '+s.end;
@@ -269,6 +280,12 @@ $('month').value=cycleOf(today());edit(today());render();
   $('sync').textContent='محفوظ في حسابك';if(!ready)start();else render();
  },()=>{clearTimeout(slow);$('sync').textContent='تعذر تحميل البيانات. افتح الصفحة تاني'});
 })();
+let shownDay=today();
+function tick(){const d=new Date(),t=today();
+ $('clock').textContent=t12(now()+':'+pad(d.getSeconds()));
+ $('cdate').textContent=DAYS[d.getDay()]+' '+t.split('-').reverse().join('/');
+ if(t!==shownDay){shownDay=t;edit(t);render()}}
+tick();setInterval(tick,1000);
 setInterval(render,60000);
 </script>
 </body>
