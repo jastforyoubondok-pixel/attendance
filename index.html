@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="دفتر الحضور">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>دفتر الحضور</title>
+<style>
+/* layout: one column: today, month totals, day log, import, settings */
+:root{--bg:#f3f6f6;--card:#fff;--fg:#14262b;--mute:#55696e;--line:#d5e0e1;--acc:#0b6e6e;--onacc:#fff;--late:#a8461c;--ok:#1d7447}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e181b;--card:#16242a;--fg:#e6eff0;--mute:#9db1b6;--line:#2a3d44;--acc:#4cc3bb;--onacc:#07201f;--late:#f29a6c;--ok:#6fd39c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e181b;--card:#16242a;--fg:#e6eff0;--mute:#9db1b6;--line:#2a3d44;--acc:#4cc3bb;--onacc:#07201f;--late:#f29a6c;--ok:#6fd39c;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif}
+*{box-sizing:border-box}
+main{direction:rtl;max-width:560px;margin:auto;padding-block:16px;padding-inline:16px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+button,input{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;cursor:pointer}
+.primary{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:700}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px;min-width:0;width:100%}
+input[type=checkbox]{width:auto}
+select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px;width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{padding:18px 8px;font-size:18px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span,.mute{color:var(--mute);font-size:14px}
+.late{color:var(--late)}.ok{color:var(--ok)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.day{border-top:1px solid var(--line);padding:9px 0;width:100%;border-width:1px 0 0;border-radius:0;text-align:right;background:none}
+ol{padding-inline-start:20px;margin:8px 0}summary{cursor:pointer;font-weight:700}
+fieldset{border:1px solid var(--line);border-radius:10px;margin:8px 0}a{color:var(--acc)}
+.chips label{display:inline-block;margin-inline-end:10px;white-space:nowrap}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap">
+</head>
+<body>
+<main lang="ar" dir="rtl">
+<div><h1>دفتر الحضور</h1><div class="mute" id="sync" role="status">جاري التحميل…</div></div>
+<section>
+ <h2 id="todayLabel"></h2><p id="todayInfo" aria-live="polite"></p><div id="todayMap"></div>
+ <div class="two"><button class="primary big" id="bin">سجل حضور</button><button class="primary big" id="bout">سجل انصراف</button><button id="qin">+ مأمورية في الحضور</button><button id="qout">+ مأمورية في الانصراف</button></div>
+ <div id="qbox" hidden><h2 id="qtitle" style="margin-top:12px"></h2><div class="two"><label>من<input type="time" id="qfrom"></label><label>لـ<input type="time" id="qto"></label><label style="grid-column:1/-1">المكان<input type="text" id="qplace" maxlength="80"></label><button class="primary" id="qsave">حفظ المأمورية</button><button id="qcancel">إلغاء</button></div></div>
+ <div id="qmsg" role="status"></div>
+ <div id="locmsg" role="status" style="margin-top:8px"></div>
+ <button id="retry" hidden>حاول تاخد الموقع تاني</button>
+ <details><summary>لو الموقع مش شغال</summary><ol><li>من الإعدادات: الخصوصية والأمن، ثم خدمات الموقع، واتأكد إنها شغالة.</li><li>اختار «مواقع Safari» واسمح «أثناء استخدام التطبيق»، وفعّل «الموقع الدقيق».</li><li>اقفل التطبيق وافتحه تاني، ولما يسألك دوس «سماح».</li></ol></details>
+</section>
+<section id="missing" hidden></section>
+<section>
+ <h2>إضافة أو تعديل يوم</h2>
+ <div class="two"><label style="grid-column:1/-1">التاريخ<input type="date" id="edate"></label><label>الحضور<input type="time" id="ein"></label><label>الانصراف<input type="time" id="eout"></label></div>
+ <details id="mbox"><summary>المأموريات الخارجية</summary><fieldset><legend>مأمورية (الأولى)</legend><div class="two"><label>من<input type="time" id="m0from"></label><label>لـ<input type="time" id="m0to"></label><label style="grid-column:1/-1">المكان<input type="text" id="m0place" maxlength="80"></label></div></fieldset><fieldset><legend>مأمورية (التانية)</legend><div class="two"><label>من<input type="time" id="m1from"></label><label>لـ<input type="time" id="m1to"></label><label style="grid-column:1/-1">المكان<input type="text" id="m1place" maxlength="80"></label></div></fieldset><p class="mute">مأمورية بتبدأ لحد 15 دقيقة بعد ميعاد الحضور بتتحسب حضور. ومأمورية بتخلص عند ميعاد الانصراف أو بعده بتتحسب انصراف. ولو بدأت قبل ما تمشي من المكتب أو ساعتها، انصرافك بيتحسب من نهايتها. أي وقت مأمورية بعد ميعاد الانصراف بيتضاف سهر. لو خلصت بعد نص الليل اكتبها في يوم ما بدأت.</p></details>
+ <fieldset><legend>إذن</legend><div class="two"><label>النوع<select id="pkind"><option value="">من غير إذن</option><option value="normal30">إذن نص ساعة</option><option value="normal60">إذن ساعة</option><option value="normal90">إذن ساعة ونص</option><option value="normal120">إذن ساعتين</option><option value="urgent240">إذن طارئ 4 ساعات</option></select></label><label>مكانه<select id="pside"><option value="in">أول اليوم (حضور)</option><option value="out">آخر اليوم (انصراف)</option></select></label></div></fieldset>
+ <label><input type="checkbox" id="eoff"> إجازة أو إذن لليوم كله (من غير تأخير)</label>
+ <div class="row"><button class="primary" id="save">حفظ اليوم</button><button id="del">مسح اليوم</button></div>
+ <div id="emsg" role="status"></div>
+</section>
+<section>
+ <div class="row"><h2>ملخص الشهر (من 22 لـ 21)</h2><input type="month" id="month" style="width:auto"></div>
+ <p class="mute" id="range"></p><div class="two" id="stats"></div><div id="log"></div>
+ <button id="csv" hidden>تصدير الشهر (CSV)</button><div id="cmsg"></div>
+</section>
+<section>
+ <h2>استيراد التسجيل التلقائي</h2>
+ <label>اختار ملف attendance.txt<input type="file" id="file" accept=".txt,text/plain"></label>
+ <div id="imsg" role="status"></div>
+ <details><summary>إعداد التسجيل التلقائي على الآيفون (مرة واحدة)</summary>
+ <ol>
+  <li>افتح تطبيق «الاختصارات» (Shortcuts)، ثم Automation، وأضف أتمتة جديدة.</li>
+  <li>اختار Arrive (الوصول) وحدد مكان الشغل.</li>
+  <li>اختار Run Immediately (تشغيل فوري) لو ظاهرة عندك.</li>
+  <li>أضف إجراء Format Date على Current Date، واختار Custom واكتب: <bdi dir="ltr">yyyy-MM-dd HH:mm</bdi></li>
+  <li>أضف إجراء Get Current Location، وبعده Get Details of Locations مرتين: مرة Latitude ومرة Longitude. وافق على صلاحية الموقع.</li>
+  <li>أضف إجراء Text واكتب سطر بالشكل ده، وحط النتايج مكان الكلمات: <bdi dir="ltr">in Date Latitude,Longitude</bdi></li>
+  <li>أضف إجراء Append to Text File، وسمي الملف <bdi dir="ltr">attendance.txt</bdi> وفعّل سطر جديد (New Line).</li>
+  <li>كرر نفس الخطوات مع Leave (المغادرة) واكتب <bdi dir="ltr">out</bdi> بدل in.</li>
+ </ol>
+ <p class="mute">أسماء الاختيارات ممكن تختلف حسب إصدار iOS. التطبيق بياخد أول حضور وآخر انصراف في اليوم، ومش بيغير وقت أنت كتبته أو سجلته بنفسك. الاستيراد ده اختياري. زرار التسجيل في التطبيق بياخد موقعك من الـ GPS.</p></details>
+</section>
+<section><h2>نسخة احتياطية</h2><p class="mute">البيانات محفوظة على موبايلك بس. نزل نسخة كل أسبوع.</p><button id="backup">تنزيل نسخة</button><label style="display:block;margin-top:8px">استرجاع نسخة (بيستبدل البيانات الحالية)<input type="file" id="restore" accept=".json,application/json"></label><div id="bmsg" role="status"></div></section>
+<section><details><summary>مواعيد الشغل</summary>
+ <div class="two"><label>ميعاد الحضور<input type="time" id="sstart"></label><label>ميعاد الانصراف<input type="time" id="send"></label></div>
+ <p>أيام الإجازة الأسبوعية</p><div class="chips" id="offdays"></div>
+ <p class="mute">الحضور: لحد 15 دقيقة سماح. الانصراف: مفيش سماح، وأي انصراف بدري لحد 30 دقيقة خصمه ساعة وربع. وفي الحالتين: أكتر من 15 لحد 30 خصم ساعة وربع، أكتر من 30 لحد ساعة خصم 3 ساعات ونص، أكتر من ساعة لحد آخر اليوم خصم 7 ساعات.</p>
+ <button class="primary" id="ssave">حفظ المواعيد</button><div id="smsg"></div></details>
+ <div class="mute" id="sched"></div>
+</section>
+</main>
+<script>
+// core
+const mins=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
+const TIERS=[[15,0],[30,75],[60,210],[Infinity,420]];
+function penalty(diff){if(diff<=0)return 0;const t=TIERS.find(x=>diff<=x[0]);return t[1]}
+function spans(rec){return (rec.missions||[]).map(m=>{const a=mins(m.from);let b=mins(m.to);if(b<=a)b+=1440;return [a,b]})}
+function calc(rec,date,s){
+ const off=!!rec.off||s.weekend.includes(new Date(date+'T12:00:00').getDay());
+ const official=mins(s.end),p=rec.perm,ms=spans(rec);
+ const start=mins(s.start)+(p&&p.side==='in'?p.min:0),end=official-(p&&p.side==='out'?p.min:0);
+ const a=rec.in?mins(rec.in):null,b=rec.out?mins(rec.out):null;
+ let ea=a,eb=b;
+ for(const [f,t] of ms){
+  if(f<=start+TIERS[0][0]&&t>start&&(ea===null||f<ea))ea=f;
+  if((t>=end&&(eb===null||t>eb))||(eb!==null&&f<=eb&&t>eb))eb=t;
+ }
+ const iv=ms.slice();if(a!==null&&b!==null&&b>=a)iv.push([a,b]);else if(ea!==null&&eb!==null&&eb>=ea)iv.push([ea,eb]);
+ let worked=0,last=0;for(const [f,t] of iv.sort((x,y)=>x[0]-y[0])){worked+=Math.max(0,t-Math.max(f,last));last=Math.max(last,t)}
+ let sahar=0,seen=official;for(const [f,t] of ms.slice().sort((x,y)=>x[0]-y[0])){sahar+=Math.max(0,t-Math.max(f,seen));seen=Math.max(seen,t)}
+ let late=0,early=0,dedIn=0,dedOut=0;
+ if(!off){
+  if(ea!==null){late=Math.max(0,ea-start);dedIn=penalty(late)}
+  if(eb!==null){early=Math.max(0,end-eb);dedOut=early&&early<=TIERS[0][0]?TIERS[1][1]:penalty(early)}
+ }
+ const missing=!rec.off&&(off?(!rec.in!==!rec.out)&&!ms.length:(ea===null)!==(eb===null));
+ return {off,worked,late,early,sahar,dedIn,dedOut,ded:dedIn+dedOut,missing};
+}
+function parseLog(text){
+ const t=text.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\u200e\u200f\u061c]/g,'').replace(/٫/g,'.');
+ const out={};let count=0;
+ for(const m of t.matchAll(/\b(in|out)[ \t]+(\d{4}-\d\d-\d\d)[ \t]+([01]\d|2[0-3]):([0-5]\d)(?:[ \t|]+(-?\d{1,2}\.\d+)[ \t]*[,،][ \t]*(-?\d{1,3}\.\d+))?/gi)){
+  const k=m[1].toLowerCase(),time=m[3]+':'+m[4],d=out[m[2]]||(out[m[2]]={});count++;
+  if(!d[k]||(k==='in'?time<d[k]:time>d[k])){d[k]=time;if(m[5])d[k+'Loc']=m[5]+','+m[6];else delete d[k+'Loc']}
+ }
+ return {days:out,count};
+}
+function merge(old,inc){
+ const r={...old};
+ for(const k of ['in','out']){
+  if(!inc[k])continue;
+  const better=!r[k]||(!r[k+'Manual']&&(k==='in'?inc[k]<r[k]:inc[k]>r[k]));
+  if(better){if(r[k])delete r[k+'Loc'];r[k]=inc[k]}
+  if(inc[k+'Loc']&&!r[k+'Loc']&&Math.abs(mins(r[k])-mins(inc[k]))<=10)r[k+'Loc']=inc[k+'Loc'];
+ }
+ return r;
+}
+function parseLoc(text){
+ const t=text.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.');
+ const m=t.match(/(-?\d{1,2}\.\d{3,})\s*[,،]\s*(-?\d{1,3}\.\d{3,})/);
+ if(m&&Math.abs(m[1])<=90&&Math.abs(m[2])<=180)return m[1]+','+m[2];
+ const u=t.match(/https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.com\/maps|maps\.google\.com|maps\.apple(\.com)?)[\/?]\S*/);
+ return u?u[0]:t.slice(0,200);
+}
+const QUOTA={normal:120,urgent:240};
+function cycleOf(d){let [y,m,day]=d.split('-').map(Number);if(day>=22){m++;if(m>12){m=1;y++}}return y+'-'+String(m).padStart(2,'0')}
+function cycleRange(k){let [y,m]=k.split('-').map(Number);m--;if(!m){m=12;y--}return [y+'-'+String(m).padStart(2,'0')+'-22',k+'-21']}
+function cycleList(months,k){const [a,b]=cycleRange(k);return [a.slice(0,7),k].flatMap(m=>Object.entries(months[m]||{})).filter(([d])=>d>=a&&d<=b).sort()}
+function permUse(months,k,skip){const u={normal:0,urgent:0};for(const [d,r] of cycleList(months,k))if(d!==skip&&r.perm)u[r.perm.kind]+=r.perm.min;return u}
+// end core
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const now=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dur=m=>Math.floor(m/60)+' س '+pad(m%60)+' د';
+const DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+let data={settings:{start:'09:00',end:'17:30',weekend:[5,6],set:false},months:{}};
+let col=null,dl=null,ready=false,chain=Promise.resolve();
+const rec=d=>(data.months[d.slice(0,7)]||{})[d]||{};
+function persist(id){
+ if(!col){try{localStorage.setItem('att',JSON.stringify(data))}catch(e){$('sync').textContent='تعذر الحفظ على الجهاز ده'}return}
+ const body=JSON.parse(JSON.stringify(id==='settings'?data.settings:{days:data.months[id]}));
+ chain=chain.then(()=>col.doc(id).set(body)).then(()=>{$('sync').textContent='محفوظ في حسابك'},()=>{$('sync').textContent='الحفظ فشل. اتأكد من النت واحفظ تاني'});
+}
+function put(d,r){const m=d.slice(0,7);(data.months[m]||(data.months[m]={}))[d]=r;if(!Object.keys(r).length)delete data.months[m][d]}
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function describe(d,r){
+ const c=calc(r,d,data.settings),p=[];
+ if(r.off)p.push('إجازة / إذن');if(r.perm)p.push((r.perm.kind==='urgent'?'إذن طارئ ':'إذن ')+dur(r.perm.min)+(r.perm.side==='in'?' في الحضور':' في الانصراف'));
+ if(r.in)p.push('حضور '+r.in);if(r.out)p.push('انصراف '+r.out);
+ for(const m of r.missions||[])p.push('مأمورية'+(m.place?' «'+m.place+'»':'')+' من '+m.from+' لـ '+m.to);
+ if(c.worked)p.push('شغل '+dur(c.worked));if(c.late)p.push('تأخير '+dur(c.late));
+ if(c.early)p.push('انصراف بدري '+dur(c.early));if(c.ded)p.push('خصم '+dur(c.ded)); if(c.sahar)p.push('سهر '+dur(c.sahar));
+ return p.join(' · ');
+}
+function mapLinks(r){const box=el('div','');for(const [k,n] of [['inLoc','موقع الحضور'],['outLoc','موقع الانصراف']]){const v=r[k];if(!v)continue;
+ const url=/^-?\d+\.\d+,-?\d+\.\d+$/.test(v)?'https://maps.google.com/?q='+v:/^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.com\/maps|maps\.google\.com|maps\.apple(\.com)?)[\/?]\S*$/.test(v)?v:'';
+ const a=el(url?'a':'span',url?n:n+': '+v);if(url){a.href=url;a.target='_blank';a.rel='noopener'}a.style.marginInlineEnd='14px';box.append(a)}return box}
+function edit(d){const r=rec(d);$('edate').value=d;$('ein').value=r.in||'';$('eout').value=r.out||'';$('eoff').checked=!!r.off;$('pkind').value=r.perm?r.perm.kind+r.perm.min:'';$('pside').value=r.perm?r.perm.side:'in';for(const i of [0,1]){const m=(r.missions||[])[i]||{};for(const k of ['from','to','place'])$('m'+i+k).value=m[k]||''}$('emsg').textContent=''}
+function render(){
+ const t=today(),r=rec(t),s=data.settings;
+ $('todayLabel').textContent=DAYS[new Date().getDay()]+' '+t;
+ $('todayInfo').textContent=describe(t,r)||'لسه مفيش تسجيل النهارده';$('todayMap').replaceChildren(mapLinks(r));
+ $('bin').disabled=!ready||!!r.in;$('bout').disabled=!ready||!!r.out;
+ for(const i of ['save','del','ssave','file','qin','qout','qsave'])$(i).disabled=!ready;
+ $('sched').textContent=(s.set?'مواعيدك: ':'مواعيد مبدئية، عدلها من «مواعيد الشغل»: ')+'من '+s.start+' لـ '+s.end;
+ const miss=[];for(const m of Object.values(data.months))for(const [d,x] of Object.entries(m))if(d<t&&calc(x,d,s).missing)miss.push(d);
+ $('missing').hidden=!miss.length;$('missing').replaceChildren(el('h2','أيام ناقصها تسجيل','late'),...miss.sort().map(d=>{const b=el('button',d+' ('+'تسجيل ناقص)','day');b.onclick=()=>{edit(d);$('edate').scrollIntoView({block:'center'})};return b}));
+ const key=$('month').value||cycleOf(t),range=cycleRange(key),list=cycleList(data.months,key).reverse(),used=permUse(data.months,key);
+ $('range').textContent='من '+range[0]+' لـ '+range[1];
+ const sum={worked:0,late:0,early:0,sahar:0,ded:0,dedIn:0,dedOut:0};let lateDays=0;
+ for(const [d,x] of list){const c=calc(x,d,s);for(const k in sum)sum[k]+=c[k];if(c.late>15)lateDays++}
+ $('stats').replaceChildren(...[['إجمالي ساعات الخصم',dur(sum.ded),'late'],['ساعات السهر',dur(sum.sahar),'ok'],['خصم الحضور',dur(sum.dedIn),''],['خصم الانصراف',dur(sum.dedOut),''],['دقايق التأخير الفعلية',dur(sum.late),''],['انصراف بدري فعلي',dur(sum.early),''],['أيام التأخير',lateDays,''],['ساعات الشغل',dur(sum.worked),''],['المتبقي من الأذونات',dur(Math.max(0,QUOTA.normal-used.normal)),''],['الإذن الطارئ',used.urgent?'اتستخدم':'متاح','']].map(([n,v,c])=>{const e=el('div','','stat');e.append(el('span',n),el('b',v,c));return e}));
+ $('log').replaceChildren(...(list.length?list.map(([d,x])=>{const b=el('button','','day');b.append(el('strong',DAYS[new Date(d+'T12:00:00').getDay()]+' '+d),el('div',describe(d,x),calc(x,d,s).ded?'late':'mute'));b.onclick=()=>{edit(d);$('edate').scrollIntoView({block:'center'})};const w=el('div','');w.append(b,mapLinks(x));return w}):[el('p','مفيش أيام متسجلة في الشهر ده. سجل حضورك من فوق أو أضف يوم قديم.','mute')]));
+ $('csv').hidden=!dl||!list.length;
+}
+function fill(){const s=data.settings;$('sstart').value=s.start;$('send').value=s.end;
+ $('offdays').replaceChildren(...DAYS.map((n,i)=>{const l=el('label',''),c=document.createElement('input');c.type='checkbox';c.id='wd'+i;c.checked=s.weekend.includes(i);l.append(c,' '+n);return l}))}
+function stamp(k){const t=today(),r={...rec(t),[k]:now(),[k+'Manual']:true};
+ if(r.in&&r.out&&r.out<r.in){$('todayInfo').textContent='الانصراف قبل الحضور. عدل اليوم من تحت';return}put(t,r);persist(t.slice(0,7));if($('edate').value===t)edit(t);render()}
+let qday='';
+function openQuick(kind){const s=data.settings,n=now();qday=today();$('qbox').hidden=false;$('qmsg').textContent='';$('qplace').value='';
+ $('qtitle').textContent=kind==='in'?'مأمورية في الحضور':'مأمورية في الانصراف';
+ const a=kind==='in'?s.start:s.end;$('qfrom').value=a;$('qto').value=n>a?n:''}
+$('qin').onclick=()=>openQuick('in');$('qout').onclick=()=>openQuick('out');$('qcancel').onclick=()=>{$('qbox').hidden=true};
+$('qsave').onclick=()=>{const from=$('qfrom').value,to=$('qto').value,old=rec(qday),list=old.missions||[],say=x=>{$('qmsg').textContent=x};
+ if(!from||!to||from===to)return say('اكتب وقت بداية ونهاية للمأمورية');
+ if(list.length>=2)return say('فيه مأموريتين متسجلين في اليوم ده. عدلهم من «إضافة أو تعديل يوم»');
+ put(qday,{...old,missions:[...list,{from,to,place:$('qplace').value.trim()}]});persist(qday.slice(0,7));if($('edate').value===qday)edit(qday);$('qbox').hidden=true;render();say('المأمورية اتحفظت')};
+let pending=null;
+function locate(k,day,time){
+ const say=x=>{$('locmsg').textContent=x};pending={k,day,time,at:Date.now()};$('retry').hidden=true;
+ const fail=x=>{say(x+' الوقت اتسجل من غير موقع.');$('retry').hidden=false};
+ if(!navigator.geolocation)return fail('المتصفح ده مش بيدعم تحديد الموقع.');
+ say('جاري تحديد الموقع…');
+ navigator.geolocation.getCurrentPosition(p=>{
+  const r=rec(day);if(r[k]!==time)return say('وقت اليوم اتغير، فالموقع ما اتحفظش');
+  put(day,{...r,[k+'Loc']:p.coords.latitude.toFixed(6)+','+p.coords.longitude.toFixed(6)});persist(day.slice(0,7));render();
+  say('الموقع اتسجل (الدقة حوالي '+Math.round(p.coords.accuracy)+' متر)');
+ },e=>fail(e.code===1?'تصريح الموقع مرفوض.':e.code===3?'تحديد الموقع أخد وقت طويل.':'تعذر تحديد الموقع.'),{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+}
+function press(k){const t=today();stamp(k);const v=rec(t)[k];if(v)locate(k,t,v)}
+$('bin').onclick=()=>press('in');$('bout').onclick=()=>press('out');
+$('retry').onclick=()=>{if(Date.now()-pending.at>600000){$('retry').hidden=true;$('locmsg').textContent='فات أكتر من 10 دقايق على التسجيل، فمكانك الحالي مش هيتحفظ عليه';return}const at=pending.at;locate(pending.k,pending.day,pending.time);pending.at=at};
+$('edate').onchange=()=>edit($('edate').value);$('month').onchange=render;
+$('save').onclick=()=>{const d=$('edate').value,a=$('ein').value,b=$('eout').value,off=$('eoff').checked,say=x=>{$('emsg').textContent=x};
+ const missions=[];for(const i of [0,1]){const from=$('m'+i+'from').value,to=$('m'+i+'to').value,place=$('m'+i+'place').value.trim();
+  if(!from&&!to&&!place)continue;if(!from||!to||from===to)return say('اكتب وقت بداية ونهاية للمأمورية');missions.push({from,to,place})}
+ const pm=$('pkind').value.match(/^(normal|urgent)(\d+)$/),perm=pm?{kind:pm[1],min:Number(pm[2]),side:$('pside').value}:null;
+ if(!d||(!a&&!b&&!off&&!missions.length&&!perm))return say('اختار التاريخ واكتب وقت أو مأمورية أو إذن');
+ if(perm){const used=permUse(data.months,cycleOf(d),d)[perm.kind];if(used+perm.min>QUOTA[perm.kind])return say(perm.kind==='urgent'?'الإذن الطارئ اتستخدم قبل كده في الشهر ده':'رصيد الأذونات المتبقي في الشهر ده '+dur(QUOTA.normal-used)+' بس')}
+ if(a&&b&&b<a)return say('وقت الانصراف لازم يكون بعد الحضور');
+ const old=rec(d),r={};for(const [k,v] of [['in',a],['out',b]]){if(old[k+'Loc'])r[k+'Loc']=old[k+'Loc'];if(!v)continue;r[k]=v;if(old[k]!==v||old[k+'Manual'])r[k+'Manual']=true}
+ if(off)r.off=true;if(perm)r.perm=perm;if(missions.length)r.missions=missions;
+ put(d,r);persist(d.slice(0,7));$('month').value=cycleOf(d);render();say('اتحفظ يوم '+d)};
+let armed='';
+$('del').onclick=()=>{const d=$('edate').value;if(!Object.keys(rec(d)).length){$('emsg').textContent='اليوم ده مش متسجل';return}
+ if(armed!==d){armed=d;$('emsg').textContent='دوس «مسح اليوم» تاني للتأكيد';return}
+ armed='';put(d,{});persist(d.slice(0,7));edit(d);render();$('emsg').textContent='اتمسح'};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const p=parseLog(await f.text()),touched=new Set();
+ for(const [d,x] of Object.entries(p.days)){const old=rec(d),n=merge(old,x);if(JSON.stringify(old)!==JSON.stringify(n)){put(d,n);touched.add(d.slice(0,7))}}
+ touched.forEach(persist);render();e.target.value='';
+ $('imsg').textContent=p.count?(touched.size?'تم استيراد التسجيلات':'مفيش جديد في الملف'):'ملقتش تسجيلات. كل سطر لازم يكون زي: in 2026-01-31 09:05'};
+$('ssave').onclick=()=>{const a=$('sstart').value,b=$('send').value;
+ if(!a||!b||b<=a){$('smsg').textContent='راجع المواعيد: ميعاد الانصراف لازم يكون بعد الحضور';return}
+ data.settings={start:a,end:b,weekend:DAYS.map((_,i)=>i).filter(i=>$('wd'+i).checked),set:true};persist('settings');render();$('smsg').textContent='اتحفظت. الحسابات كلها اتحدثت'};
+$('csv').onclick=async()=>{const m=$('month').value,rows=[['التاريخ','الحضور','الانصراف','موقع الحضور','موقع الانصراف','المأموريات','دقايق الشغل','دقايق التأخير','دقايق الانصراف بدري','دقايق خصم الحضور','دقايق خصم الانصراف','إجمالي دقايق الخصم','دقايق السهر','نوع الإذن','دقايق الإذن','مكان الإذن']];
+ for(const [d,x] of cycleList(data.months,m)){const c=calc(x,d,data.settings);rows.push([d,x.in||'',x.out||'',x.inLoc||'',x.outLoc||'',(x.missions||[]).map(v=>v.from+'-'+v.to+' '+v.place).join(' / '),c.worked,c.late,c.early,c.dedIn,c.dedOut,c.ded,c.sahar,x.perm?(x.perm.kind==='urgent'?'طارئ':'عادي'):'',x.perm?x.perm.min:'',x.perm?(x.perm.side==='in'?'حضور':'انصراف'):''])}
+ try{await dl.save({filename:'attendance-'+m+'.csv',data:'﻿'+rows.map(r=>r.map(v=>'"'+String(v).replace(/^[=+\-@](?!\d)/,"'$&").replace(/"/g,'""')+'"').join(',')).join('\n')})}catch(e){$('cmsg').textContent='الملف متحفظش'}};
+$('backup').onclick=()=>dl.save({filename:'attendance-backup-'+today()+'.json',data:JSON.stringify(data)});
+$('restore').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const v=JSON.parse(await f.text());if(!v.settings||!v.settings.start||!v.settings.end||!Array.isArray(v.settings.weekend)||typeof v.months!=='object')throw 0;data=v;persist();fill();edit(today());render();$('bmsg').textContent='النسخة اترجعت'}catch(x){$('bmsg').textContent='الملف ده مش نسخة احتياطية سليمة'}e.target.value=''};
+function start(){ready=true;fill();edit(today());render()}
+dl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}};
+function local(){try{const s=JSON.parse(localStorage.getItem('att'));if(s)data=s}catch(e){}$('sync').textContent='محفوظ على الجهاز ده بس';start()}
+$('month').value=cycleOf(today());edit(today());render();
+(async()=>{
+ if(!window.claude?.use)return local();
+ claude.use('downloads').then(x=>{dl=x;render()});
+ const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+ const uid=db&&user?await user.id():null;if(!uid)return local();
+ col=db.collection('data/users/'+uid);
+ const slow=setTimeout(()=>{$('sync').textContent='لسه مش قادر أوصل للبيانات'},10000);
+ col.onSnapshot(q=>{
+  if(!ready&&q.metadata.fromCache)return;
+  clearTimeout(slow);if(q.metadata.hasPendingWrites)return;
+  for(const doc of q.docs){const v=JSON.parse(JSON.stringify(doc.data()));if(doc.id==='settings')data.settings=v;else data.months[doc.id]=v.days||{}}
+  $('sync').textContent='محفوظ في حسابك';if(!ready)start();else render();
+ },()=>{clearTimeout(slow);$('sync').textContent='تعذر تحميل البيانات. افتح الصفحة تاني'});
+})();
+setInterval(render,60000);
+</script>
+</body>
+</html>
